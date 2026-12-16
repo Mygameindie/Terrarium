@@ -38,25 +38,57 @@ let f=Math.max(0,1-((a-x/radius())**2+(b-z/radius())**2)/(wide?.32:.115))
 L[m]=Math.min(2.25,edge*6,Math.max(0,L[m]+sculpt*.39*f*f))}
 revision++;draw()
 }
-function hills(){
-let key=[revision,A,B,S,X,Y,data.soil,radius()].join(',')
-if(key!==terrainStamp){
+// Project the circular soil bed in narrow vertical slices. Keep only the visible surface.
+function landscape(R,L,top,bottom){
+let key=[!!down,revision,A,B,S,X,Y,data.soil,radius(),top].join(',')
+if(key===terrainStamp){g.drawImage(terrainCanvas,0,0,C.clientWidth,C.clientHeight);return}
 terrainStamp=key
-let old=g;terrainCanvas=document.createElement('canvas');terrainCanvas.width=C.width;terrainCanvas.height=C.height
+let old=g
+terrainCanvas=document.createElement('canvas');terrainCanvas.width=C.width;terrainCanvas.height=C.height
 g=terrainCanvas.getContext('2d');g.setTransform(2,0,0,2,0,0)
-let r=radius(),step=r*2/N,tiles=[]
-function vertex(i,j){let x=i*step-r,z=j*step-r,h=data.land[j*(N+1)+i];return [...proj(x,h,z),h]}
-for(let i=0;i<N;i++)for(let j=0;j<N;j++){
-let a=vertex(i,j),b=vertex(i+1,j),c=vertex(i+1,j+1),d=vertex(i,j+1)
-if(!(a[3]+b[3]+c[3]+d[3]))continue
-let slope=(b[3]+c[3]-a[3]-d[3])/(2*step),back=(c[3]+d[3]-a[3]-b[3])/(2*step)
-let lum=Math.max(21,Math.min(78,[46,41,65][data.soil]+(slope-back)*9+4*a[3]+3*sin(i*21+j*61)))
-tiles.push([a[2]+c[2],a,b,c,d,'hsl('+[86,23,36][data.soil]+' 42% '+lum+'%)'])}
-g.save();g.beginPath();g.ellipse(X,Y,r*S,r*S*sin(B),0,0,2*pi)
-if(sculpt)g.clip()
-for(let [,a,b,c,d,col] of tiles.sort((a,b)=>a[0]-b[0])){poly([a,b,c,d],col);g.strokeStyle=col;g.lineWidth=.8;g.stroke()}
-g.restore();g=old}
-g.drawImage(terrainCanvas,0,0,C.clientWidth,C.clientHeight)}
+let wall=ramp(X-R,0,X+R,0,['#172e29','#365444','#526449','#2e493c','#142d29'])
+oval(X,bottom+.045*S,R*1.05,L+.04*S,'#27362435')
+g.fillStyle=wall;g.fillRect(X-R,top,2*R,Y-top)
+oval(X,top,R,L,wall)
+function rim(y,front){
+g.beginPath();g.ellipse(X,y,R,L,0,front?0:pi,front?pi:2*pi)
+g.strokeStyle='#233c32';g.lineWidth=.105*S;g.stroke()
+g.strokeStyle='#c2b08a';g.lineWidth=.044*S;g.stroke()}
+rim(top,false)
+let scale=down?Math.min(1,540/(2*R)):Math.min(2,1000/(2*R)),w=Math.ceil(2*R*scale),h=Math.ceil((bottom-Y+2*L+2.3*S)*scale)+2
+let img=g.createImageData(w,h),buf=img.data,ratio=scale*S,center=(L+2.3*S)*scale
+let ca=cos(A),sa=sin(A),cb=cos(B),sb=sin(B),r=radius()
+const soil=[[101,128,57],[119,77,48],[215,177,117]][data.soil]
+for(let i=0;i<w;i++){
+let x=(i+.5)/w*2*r-r,edge=Math.sqrt(Math.max(0,r*r-x*x)),y0=Math.round(center+edge*sb*ratio)
+for(let j=y0;j<center+edge*sb*ratio+(bottom-Y)*scale;j++){
+let f=(j-y0)/((bottom-Y)*scale),noise=.5*sin(42*x+97*j+33*sin(x*28+j))+ .22*sin(21*x+3*sin(x*54+j*.37))
+let v=(1-.55*(x/r)**2)*(.82+.26*noise+.08*sin(x*8+f*16))
+let c=f>.77+.04*sin(x*6)?[67,59,49]:f>.65+.05*sin(x*3)?[145,104,67]:[98,64,41]
+let p=4*(j*w+i);buf[p]=v*c[0];buf[p+1]=v*c[1];buf[p+2]=v*c[2];buf[p+3]=255}
+let last=y0
+for(let d=edge;d>=-edge-.001;d-=(data.land?.84:1)/(ratio*(data.land?1:sb))){
+let a=x*ca+d*sa,b=d*ca-x*sa,e=elevation(a,b),y=Math.max(0,Math.floor(center+(d*sb-e*cb)*ratio))
+if(y>=last)continue
+let dx=0,dz=0
+if(data.land){dx=(elevation(a+.09,b)-elevation(a-.09,b))/.18;dz=(elevation(a,b+.09)-elevation(a,b-.09))/.18}
+let shade=(.49+.58*Math.max(-.45,(1+.58*dx-.37*dz)/Math.sqrt(1+dx*dx+dz*dz)))*(1-.24*((x*x+d*d)/(r*r))**4)
+let coarse=.055*sin(a*13+sin(b*7)*3)+.049*sin(b*22+a*14)+.045*sin(a*52-b*39)
+for(let j=y;j<last;j++){
+let p=4*(j*w+i),grain=Math.sin(157.6*a+243.1*b+2.2*sin(70*a+35*b))*43758.545
+let v=shade*(1+coarse+.31*(grain-Math.floor(grain)-.5))
+buf[p]=soil[0]*v;buf[p+1]=soil[1]*v;buf[p+2]=soil[2]*v;buf[p+3]=255}
+last=y}}
+let bed=document.createElement('canvas');bed.width=w;bed.height=h;bed.getContext('2d').putImageData(img,0,0)
+g.drawImage(bed,X-R,Y-center/scale,R*2,h/scale)
+rim(bottom,true)
+g=old;g.drawImage(terrainCanvas,0,0,C.clientWidth,C.clientHeight)
+}
+function ramp(x,y,a,b,colors){
+let f=g.createLinearGradient(x,y,a,b)
+colors.forEach((c,j)=>f.addColorStop(j/(colors.length-1),c));return f}
+function stroke(points,color,width){
+g.beginPath();for(let p of points)g.lineTo(p[0],p[1]);g.lineWidth=width;g.lineCap='round';g.strokeStyle=color;g.stroke()}
 function leaveTerrain(){
 if(!sculpt)return
 sculpt=0;[A,B,Z]=previousView}
@@ -78,9 +110,28 @@ function model([k,x,z,s],i){
 let ground=i<0?0:elevation(x,z),base=proj(x,ground,z),u=S*s
 function pt(a,b,c){return proj(x+a*s,ground+b*s,z+c*s)}
 function ball(a,b,c,w,h,col){let [j,l,d]=pt(a,b,c);Q.push([d,()=>{let f=g.createLinearGradient(j-w*u,l-h*u,j+w*u,l+h*u);f.addColorStop(0,col[0]);f.addColorStop(1,col[1]);oval(j,l,w*u,h*u,f)}])}
-function leaf(a,b,c,r,w,h,color){let dx=cos(r),dz=sin(r),p=pt(a,b,c),end=pt(a+dx,b+h,c+dz),m=pt(a+.5*dx,b+h*.65,c+.5*dz)
-for(let sign of [-1,1]){let e=pt(a+.47*dx-sign*w*dz,b+h*.63-.06,c+.47*dz+sign*w*dx);Q.push([m[2],()=>poly([p,e,end,m],color[sign==1?0:1])])}}
-if(i>=0){hits.push([base,u,i,k]);oval(...base.slice(0,2),u*.47,u*.47*sin(B),'#143c2944');if(sel==i)oval(base[0],base[1],u*.56,u*.56*sin(B),'#fff998',0,3)}
+function blade(p,m,end,w,colors){
+let dx=end[0]-p[0],dy=end[1]-p[1],len=Math.hypot(dx,dy)||1,nx=-dy*w/len,ny=dx*w/len
+Q.push([m[2],()=>{
+let x=2*m[0]-(p[0]+end[0])/2,y=2*m[1]-(p[1]+end[1])/2
+g.beginPath();g.moveTo(p[0],p[1])
+g.quadraticCurveTo(x+nx*2,y+ny*2,end[0],end[1])
+g.quadraticCurveTo(x-nx*2,y-ny*2,p[0],p[1])
+g.fillStyle=ramp(m[0]-nx,m[1]-ny,m[0]+nx,m[1]+ny,[colors[1],colors[0],colors[1]]);g.fill()
+g.beginPath();g.moveTo(p[0],p[1]);g.quadraticCurveTo(x,y,end[0],end[1]);g.strokeStyle='#d9ee996b';g.lineWidth=Math.max(.45,w*.085);g.stroke()
+}])}
+function leaf(a,b,c,r,w,h,color){
+let dx=cos(r),dz=sin(r),l=k==12?.53:k==1?1.05-h*.72:1
+blade(pt(a,b,c),pt(a+dx*l*.5,b+h*.72,c+dz*l*.5),pt(a+dx*l,b+h,c+dz*l),u*w,color)}
+if(k==0)for(let j=0;j<9;j++){
+let r=j*2.4,dx=cos(r),dz=sin(r),h=.77+j*.145,l=1.16-.055*j
+function stem(v,side=0){return pt(dx*l*v-dz*side,h*(1.66*v-.66*v*v),dz*l*v+dx*side)}
+let points=Array.from({length:15},(_,n)=>stem(n/14))
+Q.push([points[7][2],()=>stroke(points,'#679344',.018*u)])
+for(let n=2;n<12;n++)for(let side of [-1,1]){
+let v=n/13,w=side*.235*sin(pi*v)**.75
+blade(stem(v),stem(v+.066,w*.58),stem(v+.11,w),u*.035,[j%2?'#91be52':'#76ad52','#205334'])}}
+if(i>=0){hits.push([base,u,i,k]);for(let j=1;j<=7;j++){let w=u*(k==6||k==8?.055:.083)*j;oval(base[0]+u*.05,base[1],w,w*sin(B),'#151e1220')}if(sel==i)oval(base[0],base[1],u*.56,u*.56*sin(B),'#fff998',0,3)}
 const wood=['#c78e59','#643921'],green=['#a9dc74','#327143'],pink=['#ffd8ea','#cb397c']
 if(k==10){for(let j=-6;j<=6;j++)ball(.108*j,.23,.02*j,.24,.24,wood)
 for(let j=-1;j<=1;j+=2)ball(.77*j,.23,.14*j,.15,.15,['#ffdfa5','#ae7847'])
@@ -101,10 +152,30 @@ let img=menu[data.items[i][5]??0].img,w=Math.max(15,u*.91)
 Q.push([base[2]+.025,()=>{if(img.naturalWidth)g.drawImage(img,base[0]-w/2,base[1]-w*.7,w,w)
 else oval(base[0],base[1],w*.35,w*.17,'#ff922e')}])
 }
-if(k<2){for(let j=0;j<13;j++){let r=j*2.4,h=k?.18+j*.065:.58+j*.11;leaf(0,0,0,r,k?.27:.16,h,k?['#91d4ab','#39897a']:j%2?['#acd754','#54953c']:['#69b654','#246544'])}}
-if(k==2)for(let j=0;j<19;j++)ball(.13*Math.sqrt(j)*cos(j*2.4),.075,.13*Math.sqrt(j)*sin(j*2.4),.25,.19,['#cadd61','#558337'])
-if(k==3){ball(0,.42,0,.13,.46,['#fffde0','#ceab79']);ball(0,.86,0,.46,.31,['#ff9864','#b62726']);for(let j=0;j<8;j++)ball(.36*cos(j*.79),1.02,.36*sin(j*.79),.055,.04,['white','#ffdda7'])}
-if(k==4||k==5){let top=pt(-.12,k==4?.78:1.55,0),ring=Array.from({length:7},(_,j)=>pt(.56*cos(j*.898),.32+.1*sin(j*4),.46*sin(j*.898))),colors=k==4?['#74827c','#a3aaa0','#ced0b9']:['#7763b2','#ba95ea','#ebcdff'];ring.forEach((a,j)=>{let b=ring[(j+1)%7],c=pt(.51*cos(j*.898),0,.43*sin(j*.898)),d=pt(.51*cos((j+1)*.898),0,.43*sin((j+1)*.898));Q.push([(a[2]+b[2])/2,()=>{poly([a,b,d,c],colors[j%2]);poly([a,b,top],colors[1+j%2])}])})}
+if(k==1){for(let j=0;j<13;j++){let r=j*2.4,h=k?.18+j*.065:.58+j*.11;leaf(0,0,0,r,k?.27:.16,h,k?['#91d4ab','#39897a']:j%2?['#acd754','#54953c']:['#69b654','#246544'])}}
+if(k==2)for(let j=0;j<46;j++)ball(.083*Math.sqrt(j)*cos(j*2.4),.055+.04*sin(j),.083*Math.sqrt(j)*sin(j*2.4),.17,.14,[j%2?'#9bad42':'#b3c858','#325424'])
+if(k==3){
+let [a,b,d]=pt(0,.76,0),v=u*(.21+.28*sin(B))
+Q.push([d,()=>{
+let y=base[1]
+g.beginPath();g.moveTo(a-.075*u,b);g.bezierCurveTo(a-.08*u,y-.23*u,a-.26*u,y+.04*u,a,y+.04*u);g.bezierCurveTo(a+.22*u,y+.04*u,a+.08*u,y-.24*u,a+.075*u,b)
+g.fillStyle=ramp(a-.14*u,b,a+.14*u,b,['#a2855e','#fff6d7','#c69b69']);g.fill()
+oval(a,b,.485*u,v,'#e6b785')
+g.beginPath();g.ellipse(a,b,.49*u,v*1.4,0,pi,2*pi);g.quadraticCurveTo(a,b+v*1.5,a-.49*u,b)
+g.fillStyle=ramp(a-.42*u,b-v,a+.37*u,b+v,['#ffad61','#d94a20','#781e15']);g.fill()
+for(let j=0;j<17;j++){let l=Math.sqrt(j/17);oval(a+.41*u*l*cos(j*2.4),b+v*(l*.84*sin(j*2.4)-.34),u*.027,v*.062,'#fff1cb')}
+}])}
+if(k==4){
+let [a,b,d]=pt(0,.3,0)
+Q.push([d,()=>{
+g.save();g.beginPath()
+for(let n=0;n<60;n++){let r=n*pi/30,w=1+.048*sin(r*5+A)+.07*cos(3*r-A)
+g.lineTo(a+u*.63*cos(r)*w,b+u*(.39+.12*sin(B))*sin(r)*w)}
+g.closePath();g.clip()
+g.fillStyle=ramp(a-.15*u,b-.42*u,a+.16*u,b+.42*u,['#c2c5af','#7a8479','#343f3c']);g.fill()
+for(let j=0;j<150;j++)oval(a+u*.63*sin(j*27),b+u*.48*cos(j*11),u*.018,u*.01,j%2?'#e6e1bd42':'#19231f38')
+g.restore() }])}
+if(k==5){let top=pt(-.12,k==4?.78:1.55,0),ring=Array.from({length:7},(_,j)=>pt(.56*cos(j*.898),.32+.1*sin(j*4),.46*sin(j*.898))),colors=k==4?['#74827c','#a3aaa0','#ced0b9']:['#7763b2','#ba95ea','#ebcdff'];ring.forEach((a,j)=>{let b=ring[(j+1)%7],c=pt(.51*cos(j*.898),0,.43*sin(j*.898)),d=pt(.51*cos((j+1)*.898),0,.43*sin((j+1)*.898));Q.push([(a[2]+b[2])/2,()=>{poly([a,b,d,c],colors[j%2]);poly([a,b,top],colors[1+j%2])}])})}
 if(k==8){
 let icon=i<0
 for(let n=0;n<(icon?1:3);n++){
@@ -133,25 +204,32 @@ for(let side of [-1,1])if(side*cos(A+r)<.18)bead(.134,.14,side*.06,.019,.02,'#33
 if(sin(A+r)<0){head();abdomen()}else{abdomen();head()}
 }])
 }}
-if(k==6){let r=data.items[i]?.[4]??0;for(let j=-4;j<=4;j++){let a=.067*j*cos(r),c=.067*j*sin(r),w=.17-.005*j*j;ball(a,.12,c,w,w,['#abbfc2','#293548']);for(let n of [-1,1])ball(a+n*w*sin(r),.04,c-n*w*cos(r),.034,.035,['#dfcabc','#755a52'])}for(let n of [-1,1])ball(.35*cos(r)+n*.07*sin(r),.16,.35*sin(r)-n*.07*cos(r),.028,.028,['#111','#111'])}
-if(k==7){for(let j=0;j<16;j++)ball(0,.07*j,0,.034,.065,['#759f35','#416b35']);for(let j=0;j<9;j++)ball(.23*cos(.7*j),1.13,.23*sin(.7*j),.14,.1,['white','#ffdbba']);ball(0,1.21,0,.15,.12,['#ffe256','#e28d20'])}}
+if(k==6){
+let r=data.items[i]?.[4]??0,dir=r+A
+Q.push([base[2]+.1,()=>{
+g.save();g.translate(base[0],base[1]-.1*u*cos(B));g.rotate(Math.atan2(sin(dir)*sin(B),cos(dir)))
+let l=u*(.67+.33*Math.hypot(cos(dir),sin(dir)*sin(B)))
+for(let side of [-1,1]){
+for(let j=-3;j<=3;j++){
+let x=j*l*.076,y=side*u*(.19-.007*j*j)
+stroke([[x,y*.5],[x-.032*l,y],[x+.025*l*sin(18*t+j),y*1.13]],'#755e47',.022*u)}
+stroke([[.27*l,0],[.37*l,side*.12*u],[.48*l,side*.16*u]],'#41372c',.018*u)}
+oval(0,0,.346*l,.176*u,'#252d2f')
+for(let j=-4;j<=4;j++){
+let a=j*l*.069,b=u*.167*Math.sqrt(1-j*j/21)
+let col=ramp(a,-b,a,b,['#3d4849','#98a6a1','#616e72','#283437'])
+oval(a,0,.064*l,b,col);oval(a,0,.064*l,b,'#273537',0,.009*u)
+for(let n of [-1,1])oval(a,n*b*.67,.012*u,.013*u,'#d5c69d')}
+for(let n of [-1,1])oval(.293*l,n*u*.056,.021*u,.022*u,'#141913')
+g.restore()}])}
+if(k==7){let p=pt(0,1.13,0);Q.push([p[2]-.1,()=>stroke([base,p],'#426634',.033*u)]);for(let j=0;j<9;j++)ball(.23*cos(.7*j),1.13,.23*sin(.7*j),.14,.1,['white','#ffdbba']);ball(0,1.21,0,.15,.12,['#ffe256','#e28d20'])}}
 function flush(){Q.sort((a,b)=>a[0]-b[0]);for(let f of Q)f[1]();Q=[]}
 function draw(){
 let W=C.clientWidth,H=C.clientHeight;if(C.width!=2*W||C.height!=2*H){C.width=W*2;C.height=H*2}
 g=C.getContext('2d');g.setTransform(2,0,0,2,0,0);g.clearRect(0,0,W,H);X=W/2;S=Math.min(W/(radius()*2.4),H/((height()+1.45)*cos(B)+(2*radius()+.5)*sin(B)+.65))*Z;Y=H/2+(height()-1.13)*.5*S*cos(B);let R=radius()*S,L=R*sin(B),top=Y-height()*S*cos(B),bottom=Y+1.13*S*cos(B)
-oval(X,bottom+.1*S,R*1.08,L*1.02,'#173b3026')
-g.fillStyle='#88c8bb25';g.fillRect(X-R,top,R*2,bottom-top);oval(X,top,R,L,'#a6d8d63a')
-function layer(y,c){g.fillStyle=c;g.fillRect(X-R,y,R*2,bottom-y);oval(X,bottom,R,L,c);oval(X,y,R,L,c)}
-layer(bottom,'#494137')
-for(let j=0;j<130;j++){let a=j*2.4;oval(X+.96*R*cos(a),bottom+.96*L*sin(a)-S*(j%5)*.065,.114*S,.094*S,['#9f8874','#685849','#d0b79a'][j%3])}
-bottom-=.29*S*cos(B);layer(Y,['#654332','#593930','#ae7550'][data.soil])
-oval(X,Y,R,L,['#83aa50','#916143','#e4bb7f'][data.soil])
-if(data.land)hills()
-for(let j=0;j<440;j++){let r=(radius()-.05)*Math.sqrt(j/440),[x,y]=proj(r*cos(j*2.4),elevation(r*cos(j*2.4),r*sin(j*2.4)),r*sin(j*2.4));oval(x,y,S*(.012+.012*(j%4)),.022*S,j%2?'#fffdb551':'#341e132f')}
+landscape(R,L,top,bottom)
 hits=[];data.items.forEach(([k,x,z,s,q],i)=>model([k,x,z,k==9?s*(.25+.75*Math.sqrt(q)):s],i));flush()
-let f=g.createLinearGradient(X-R,0,X+R,0);['#ffffff88','#ffffff10','#ffffff00','#ffffff11','#ffffff77'].forEach((c,i)=>f.addColorStop(i/4,c));g.fillStyle=f;g.fillRect(X-R,top,2*R,bottom-top)
-for(let n of [-1,1]){g.fillStyle='#ffffff87';g.fillRect(X+n*R,top,2,bottom-top);g.fillRect(X+n*.93*R,top+.48*L,.065*S,1.55*S*cos(B))}
-oval(X,top,R,L,'#63998f88',0,7);oval(X,top-2,R,L,'#ffffffda',0,4);oval(X,bottom+.29*S*cos(B),R,L,'#ffffff88',0,3)}
+}
 let th=false
 try{th=localStorage.mossLang==='th'}catch{}
 const tr=(en,thai)=>th?thai:en
@@ -210,7 +288,7 @@ else{A=d.A-dx*.01;B=Math.min(1.32,Math.max(.22,d.B+dy*.007))}
 d.drag=true;draw()}
 C.onpointercancel=()=>{down=null;ui()}
 C.onpointerup=e=>{let d=down;if(!d||d.id!==e.pointerId)return;down=null
-if(sculpt){save();return}
+if(sculpt){save();draw();return}
 if(!d.drag){let [x,z]=surface(e.offsetX,e.offsetY)
 if(feeding){if(Math.hypot(x,z)<radius()){mark();let j=data.items.push([9,0,0,1,1,foodId])-1;move(j,x,z);feeding=false;sel=-1}}
 else if(d.i>=0)sel=d.i
