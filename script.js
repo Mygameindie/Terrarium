@@ -224,11 +224,33 @@ for(let n of [-1,1])oval(.293*l,n*u*.056,.021*u,.022*u,'#141913')
 g.restore()}])}
 if(k==7){let p=pt(0,1.13,0);Q.push([p[2]-.1,()=>stroke([base,p],'#426634',.033*u)]);for(let j=0;j<9;j++)ball(.23*cos(.7*j),1.13,.23*sin(.7*j),.14,.1,['white','#ffdbba']);ball(0,1.21,0,.15,.12,['#ffe256','#e28d20'])}}
 function flush(){Q.sort((a,b)=>a[0]-b[0]);for(let f of Q)f[1]();Q=[]}
+function glass(R,L,top,bottom){
+g.save()
+let thickness=Math.max(2,S*.076)
+g.beginPath()
+g.ellipse(X,top,R,L,0,pi,0,true)
+g.lineTo(X+R,bottom)
+g.ellipse(X,bottom,R,L,0,0,pi)
+g.closePath()
+let sheen=g.createLinearGradient(X-R,0,X+R,0)
+for(let [p,c] of [[0,'#d3fcffb0'],[.016,'#85bdbb42'],[.055,'#ffffff30'],[.15,'#ecffff08'],[.38,'#ffffff00'],[.78,'#ffffff05'],[.95,'#b7fff921'],[.985,'#68b4ac44'],[1,'#e2ffffba']])sheen.addColorStop(p,c)
+g.fillStyle=sheen;g.fill()
+g.lineCap='round'
+for(let y of [top,bottom]){
+g.beginPath();g.ellipse(X,y,R,L,0,0,pi);g.strokeStyle='#8abdbbbc';g.lineWidth=thickness*1.7;g.stroke()
+g.strokeStyle='#f6ffffdd';g.lineWidth=thickness*.45;g.stroke()}
+oval(X,top-thickness*.55,R,L,'#ecffffbc',0,thickness*.48)
+for(let [p,a,b,w] of [[-.92,.06,.48,.037],[-.92,.53,.6,.037],[-.865,.075,.32,.009],[.944,.28,.81,.017],[.965,.4,.77,.007]]){
+let x=X+p*R,y=top+L*Math.sqrt(1-p*p),h=bottom-top
+stroke([[x,y+a*h],[x,y+b*h]],ramp(x,y+a*h,x,y+b*h,['#ffffff94','#e8ffff5c','#ffffff0a']),w*R)}
+g.restore()
+}
 function draw(){
 let W=C.clientWidth,H=C.clientHeight;if(C.width!=2*W||C.height!=2*H){C.width=W*2;C.height=H*2}
 g=C.getContext('2d');g.setTransform(2,0,0,2,0,0);g.clearRect(0,0,W,H);X=W/2;S=Math.min(W/(radius()*2.4),H/((height()+1.45)*cos(B)+(2*radius()+.5)*sin(B)+.65))*Z;Y=H/2+(height()-1.13)*.5*S*cos(B);let R=radius()*S,L=R*sin(B),top=Y-height()*S*cos(B),bottom=Y+1.13*S*cos(B)
 landscape(R,L,top,bottom)
 hits=[];data.items.forEach(([k,x,z,s,q],i)=>model([k,x,z,k==9?s*(.25+.75*Math.sqrt(q)):s],i));flush()
+if(locked)glass(R,L,top,bottom)
 }
 let th=false
 try{th=localStorage.mossLang==='th'}catch{}
