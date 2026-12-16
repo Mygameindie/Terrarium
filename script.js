@@ -255,6 +255,58 @@ if(locked)glass(R,L,top,bottom)
 let th=false
 try{th=localStorage.mossLang==='th'}catch{}
 const tr=(en,thai)=>th?thai:en
+// Keep the original jar through any number of rerolls, including a reload.
+let originalJar=null
+try{originalJar=JSON.parse(localStorage.mossBeforeRoll||'null')}catch{}
+function finishRoll(restore){
+ if(!originalJar)return
+ if(restore){
+  data=originalJar.data
+  ;[A,B,Z]=originalJar.camera
+  setLock(false)
+ }else{
+  historyList.push(JSON.stringify(originalJar.data))
+  if(historyList.length>60)historyList.shift()
+ }
+ originalJar=null
+ try{delete localStorage.mossBeforeRoll}catch{}
+ revision++;save()
+}
+function surprise(){
+ if(!originalJar){
+  originalJar={data:JSON.parse(JSON.stringify(data)),camera:[A,B,Z]}
+  try{localStorage.mossBeforeRoll=JSON.stringify(originalJar)}catch{}
+ }
+ const rand=Math.random,pick=a=>a[Math.floor(rand()*a.length)]
+ // Substrate, canopy, centerpiece, understory.
+ const [soil,tall,feature,small]=pick([
+  [0,0,14,[3,2,7]], [1,0,10,[2,3,4]], [0,12,11,[13,2,4]],
+  [2,12,15,[4,1,13]], [1,0,5,[5,1,7]], [0,12,4,[7,13,1]]
+ ])
+ const r=pick([2.75,3,3.25,3.5,3.75]),side=pick([-1,1]),peak=.55+rand()*.7
+ data={r,h:pick([3.75,4,4.25,4.5]),soil,night:data.night,items:[]}
+ data.land=Array.from({length:(N+1)**2},(_,n)=>{
+  let x=(n%(N+1)*2/N-1)*side,z=Math.floor(n/(N+1))*2/N-1
+  return Math.max(0,Math.min(5*(1-Math.hypot(x,z)),
+   peak*Math.exp(-6*((x+.37)**2+(z+.39)**2))+.48*Math.exp(-8*((x-.5)**2+(z+.15)**2))))
+ })
+ function add(k,x,z,s){
+  let j=()=>rand()*.1-.05
+  data.items.push([k,(x+j())*side*r,(z+j())*r,s*(.9+rand()*.2)])
+ }
+ add(feature,-.3,-.23,1.1)
+ add(tall,.32,-.47,1.18)
+ add(pick([tall,0,12]),-.14,-.62,.88)
+ add(pick(small),.51,.05,1)
+ add(pick(small),-.56,.14,.88)
+ add(pick(small),-.19,.21,.65)
+ add(2,.16,.1,.72)
+ add(4,.48,.41,.54)
+ add(6,-.32,.49,1);add(6,.13,.57,.9);add(8,.13,.32,.84)
+ if(rand()<.55)add(6,.6,-.26,.8)
+ revision++;A=0;B=.56;Z=1;setLock(true);ui()
+}
+
 let locked=false
 try{locked=localStorage.mossLocked==='yes'}catch{}
 function setLock(value){
@@ -288,7 +340,18 @@ bar.style.display=sculpt||locked?'none':'flex'
 $('#undo').hidden=$('#clearAll').hidden=locked
 if(!sculpt){
  $('nav').insertAdjacentHTML('beforeend','<button id="layout" class="on">'+(locked?tr('Edit','แก้ไข'):tr('Done','เสร็จ'))+'</button>')
- $('#layout').onclick=()=>{setLock(!locked);ui()}
+ $('#layout').onclick=()=>{finishRoll(false);setLock(!locked);ui()}
+ if(!locked||originalJar){
+  $('nav').insertAdjacentHTML('beforeend','<button id="surprise">🎲 '+(originalJar?tr('Roll again','สุ่มอีกครั้ง'):tr('Surprise me','สุ่มโหล'))+'</button>')
+  $('#surprise').onclick=surprise
+ }
+ if(originalJar){
+  $('nav').insertAdjacentHTML('beforeend','<button id="restoreJar">'+tr('Restore original','คืนโหลเดิม')+'</button><button id="keepJar" class="on">'+tr('Keep','เก็บไว้')+'</button>')
+  $('#restoreJar').onclick=()=>{finishRoll(true);ui()}
+  $('#keepJar').onclick=()=>{finishRoll(false);ui()}
+  $('#layout').hidden=true
+  $('#feed').hidden=true
+ }
 }
 if(locked){
  for(let id of ['soil','hill','jar','decor'])$('#'+id).hidden=true
@@ -395,6 +458,7 @@ lastMsg=msg;draw()
 }
 let lastMsg
 function defaultHint(){
+if(originalJar){$('#hint').textContent=tr('Keep this jar, try another, or restore your original.','เก็บโหลนี้ สุ่มอีกครั้ง หรือคืนโหลเดิม');return}
 if(locked){$('#hint').textContent=feeding?tr('Tap the ground to place ','แตะพื้นเพื่อวาง')+menu[foodId].name():tr('Layout locked. Drag to rotate or tap Feed.','ล็อกตำแหน่งแล้ว ลากเพื่อหมุนหรือแตะให้อาหาร');return}
 $('#hint').textContent=sel>=0?tr('Drag to move or tap a new spot','ลากเพื่อย้าย หรือแตะตำแหน่งใหม่'):tr('Tap an item below to add it. Drag empty space to rotate the jar.','แตะรายการด้านล่างเพื่อเพิ่ม ลากที่ว่างเพื่อหมุนโหล')}
 function resizeJar(r,h){
