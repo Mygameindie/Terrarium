@@ -233,10 +233,16 @@ hits=[];data.items.forEach(([k,x,z,s,q],i)=>model([k,x,z,k==9?s*(.25+.75*Math.sq
 let th=false
 try{th=localStorage.mossLang==='th'}catch{}
 const tr=(en,thai)=>th?thai:en
+let locked=false
+try{locked=localStorage.mossLocked==='yes'}catch{}
+function setLock(value){
+ locked=value;sel=-1;down=null;feeding=false
+ try{localStorage.mossLocked=value?'yes':'no'}catch{}
+}
 function ui(){
 document.documentElement.lang=th?"th":"en"
 $('#lang').textContent=tr('ไทย','EN')
-for(let [id,en,thai] of [['undo','Undo','ย้อนกลับ'],['clearAll','Clear','ล้าง'],['sm','Smaller','ลดขนาด'],['big','Larger','ขยาย'],['del','Remove','ลบ'],['done','Done','เสร็จ']])$('#'+id).textContent=tr(en,thai)
+for(let [id,en,thai] of [['undo','Undo','ย้อนกลับ'],['clearAll','Clear','ล้าง'],['sm','Smaller','ลดขนาด'],['big','Larger','ขยาย'],['del','Remove','ลบ'],['done','Close','ปิด']])$('#'+id).textContent=tr(en,thai)
 $('#edit').hidden=sel<0
 $('#hint').textContent=sel>=0?tr('Drag to move or tap a new spot','ลากเพื่อย้าย หรือแตะตำแหน่งใหม่'):tr('Tap an item below to add it. Drag empty space to rotate the jar.','แตะรายการด้านล่างเพื่อเพิ่ม ลากที่ว่างเพื่อหมุนโหล')
 document.body.style.background=data.night?'radial-gradient(#486470,#142639)':''
@@ -256,7 +262,16 @@ $('aside').hidden=!!sculpt
 $('aside').style.display=sculpt?'none':'grid'
 let bar=$('footer'),scroll=bar.dataset.page==String(decor)?bar.scrollLeft:0
 bar.dataset.page=String(decor)
-bar.style.display=sculpt?'none':'flex'
+bar.style.display=sculpt||locked?'none':'flex'
+$('#undo').hidden=$('#clearAll').hidden=locked
+if(!sculpt){
+ $('nav').insertAdjacentHTML('beforeend','<button id="layout" class="on">'+(locked?tr('Edit','แก้ไข'):tr('Done','เสร็จ'))+'</button>')
+ $('#layout').onclick=()=>{setLock(!locked);ui()}
+}
+if(locked){
+ for(let id of ['soil','hill','jar','decor'])$('#'+id).hidden=true
+ defaultHint();save();draw();return
+}
 if(sculpt){$('#hint').textContent=tr('Tap or drag to shape hills. Repeat to build higher or dig deeper.','แตะหรือลากเพื่อปั้นภูเขา ทำซ้ำเพื่อเพิ่มหรือลดระดับดิน');save();draw();return}
 bar.innerHTML=''
 let catalog=decor?tr(['Mossy log','Stone arch','Bamboo','Lotus','Fairy hut','Cairn'],['ขอนไม้','ซุ้มหิน','ไผ่','บัว','บ้านจิ๋ว','หินซ้อน']):tr(names,['เฟิร์น','ไม้อวบน้ำ','มอส','เห็ดแดง','หิน','คริสตัล','ไอโซพอด','เดซี่','สปริงเทล'])
@@ -277,7 +292,7 @@ for(let [[j,l],u,i,k] of hits){let h=[1.5,.7,.24,1,.65,1.3,.2,1.25,.23,.16,.46,.
 if(dist<Math.max(20,.62*u)&&dist<best){id=i;best=dist}}
 return id}
 function move(i,x,z){let f=Math.min(1,(radius()-.78)/Math.hypot(x,z));data.items[i].splice(1,2,f*(x*cos(A)+z*sin(A)),f*(z*cos(A)-x*sin(A)))}
-C.onpointerdown=e=>{if(down)return;C.setPointerCapture(e.pointerId);if(sculpt){down={id:e.pointerId};paint(e,down);return}let i=feeding?-1:pick(e.offsetX,e.offsetY)
+C.onpointerdown=e=>{if(down)return;C.setPointerCapture(e.pointerId);if(sculpt){down={id:e.pointerId};paint(e,down);return}let i=locked||feeding?-1:pick(e.offsetX,e.offsetY)
 down={id:e.pointerId,x:e.offsetX,y:e.offsetY,i,A,B,p:i>=0?proj(data.items[i][1],elevation(data.items[i][1],data.items[i][2]),data.items[i][2]):null}}
 C.onpointermove=e=>{let d=down;if(!d||e.pointerId!==d.id)return
 if(sculpt){paint(e,d);return}
@@ -321,7 +336,7 @@ return {svg,img,name:()=>tr(en,thai)}
 function chooseFood(){
 let box=$('#pantry')
 box.innerHTML='<b>'+tr('Choose food','เลือกอาหาร')+'</b><div>'+menu.map(f=>'<button>'+f.svg+f.name()+'</button>').join('')+'</div><button class="on">'+tr('Cancel','ยกเลิก')+'</button>'
-box.querySelectorAll('button').forEach((b,n)=>b.onclick=()=>{box.close();if(n<menu.length){foodId=n;feeding=true;sel=-1;ui()}})
+box.querySelectorAll('button').forEach((b,n)=>b.onclick=()=>{box.close();if(n<menu.length){setLock(true);foodId=n;feeding=true;ui()}})
 box.showModal()
 }
 
@@ -357,7 +372,9 @@ else if(lastMsg)defaultHint()
 lastMsg=msg;draw()
 }
 let lastMsg
-function defaultHint(){$('#hint').textContent=sel>=0?tr('Drag to move or tap a new spot','ลากเพื่อย้าย หรือแตะตำแหน่งใหม่'):tr('Tap an item below to add it. Drag empty space to rotate the jar.','แตะรายการด้านล่างเพื่อเพิ่ม ลากที่ว่างเพื่อหมุนโหล')}
+function defaultHint(){
+if(locked){$('#hint').textContent=feeding?tr('Tap the ground to place ','แตะพื้นเพื่อวาง')+menu[foodId].name():tr('Layout locked. Drag to rotate or tap Feed.','ล็อกตำแหน่งแล้ว ลากเพื่อหมุนหรือแตะให้อาหาร');return}
+$('#hint').textContent=sel>=0?tr('Drag to move or tap a new spot','ลากเพื่อย้าย หรือแตะตำแหน่งใหม่'):tr('Tap an item below to add it. Drag empty space to rotate the jar.','แตะรายการด้านล่างเพื่อเพิ่ม ลากที่ว่างเพื่อหมุนโหล')}
 function resizeJar(r,h){
 mark();let f=(r-.78)/(radius()-.78)
 for(let o of data.items){o[1]*=f;o[2]*=f}
