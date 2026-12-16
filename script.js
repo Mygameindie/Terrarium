@@ -319,8 +319,7 @@ $('#lang').textContent=tr('ไทย','EN')
 for(let [id,en,thai] of [['undo','Undo','ย้อนกลับ'],['clearAll','Clear','ล้าง'],['sm','Smaller','ลดขนาด'],['big','Larger','ขยาย'],['del','Remove','ลบ'],['done','Close','ปิด']])$('#'+id).textContent=tr(en,thai)
 $('#edit').hidden=sel<0
 $('#hint').textContent=sel>=0?tr('Drag to move or tap a new spot','ลากเพื่อย้าย หรือแตะตำแหน่งใหม่'):tr('Tap an item below to add it. Drag empty space to rotate the jar.','แตะรายการด้านล่างเพื่อเพิ่ม ลากที่ว่างเพื่อหมุนโหล')
-document.body.style.background=data.night?'radial-gradient(#486470,#142639)':''
-document.body.style.color=data.night?'white':''
+document.body.classList.toggle('night',!!data.night)
 $('#light').textContent=data.night?tr('Day','กลางวัน'):tr('Night','กลางคืน')
 $('nav').innerHTML='<button id="look">'+tr('Top view','มุมบน')+'</button><button id="soil">'+tr('Ground · ','พื้น · ')+tr(['Moss','Soil','Sand'],['มอส','ดิน','ทราย'])[data.soil]+'</button>'
 $('nav').insertAdjacentHTML('beforeend','<button id="jar">'+tr('Jar size','ขนาดโหล')+'</button><button id="feed" class="on">'+(feeding?tr('Cancel','ยกเลิก'):menu[0].svg+tr('Feed','ให้อาหาร'))+'</button>')
@@ -333,10 +332,9 @@ $('#soil').onclick=()=>{mark();data.soil=(data.soil+1)%3;ui()}
 $('#look').onclick=()=>{B=1.28;Z=1;draw()}
 terrainUI()
 $('aside').hidden=!!sculpt
-$('aside').style.display=sculpt?'none':'grid'
 let bar=$('footer'),scroll=bar.dataset.page==String(decor)?bar.scrollLeft:0
 bar.dataset.page=String(decor)
-bar.style.display=sculpt||locked?'none':'flex'
+bar.hidden=!!sculpt||locked
 $('#undo').hidden=$('#clearAll').hidden=locked
 if(!sculpt){
  $('nav').insertAdjacentHTML('beforeend','<button id="layout" class="on">'+(locked?tr('Edit','แก้ไข'):tr('Done','เสร็จ'))+'</button>')
@@ -466,6 +464,7 @@ mark();let f=(r-.78)/(radius()-.78)
 for(let o of data.items){o[1]*=f;o[2]*=f}
 data.r=r;data.h=h;Z=1;ui()
 }
+$('#cancel').onclick=()=>$('#size').close()
 $('#apply').onclick=()=>{resizeJar(+$('#width').value,+$('#height').value);$('#size').close()}
 for(let id of ['width','height'])$('#'+id).oninput=()=>$('#'+id+'Out').textContent=$('#'+id).value
 addEventListener('pagehide',save)
